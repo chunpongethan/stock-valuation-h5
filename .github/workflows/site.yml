@@ -1,0 +1,79 @@
+# Refresh the data and publish the site to GitHub Pages.
+# Weekdays at 22:30 UTC, after the US close and well after Hong Kong's.
+# Needs Settings > Pages > Source: GitHub Actions. No secrets are used.
+
+name: Site
+
+on:
+  schedule:
+    - cron: "30 22 * * 1-5"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: pip install -r requirements.txt pytest
+
+      - name: Tests
+        run: |
+          python -m pytest -q tests &
+          python_tests=$!
+          node --test
+          wait $python_tests
+
+      # Company facts are refetched weekly, and a stock Yahoo fails on keeps its last file.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .cache
+            site/data
+          key: data-${{ github.run_id }}
+          restore-keys: data-
+
+      - name: Refresh the data
+        run: |
+          python -W ignore build_data.py
+          node build_index.mjs
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      # GitHub pauses schedules in public repos after 60 days without a commit, so make one a month.
+      - name: Monthly status
+        run: |
+          month=$(date -u +%Y-%m)
+          if [ "$(cat status.txt 2>/dev/null)" != "$month" ]; then
+            echo "$month" > status.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add status.txt
+            git commit -m "Still running in $month"
+            git push
+          fi

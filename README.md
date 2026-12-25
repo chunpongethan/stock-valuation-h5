@@ -1,0 +1,28 @@
+# Stock valuation bands
+
+A phone-first site showing 113 Hong Kong and US stocks against three yardsticks on one chart: the 200-day average, the stock's own PE band, and a DCF value.
+
+- **200-day average:** a simple average of split-adjusted closes.
+- **PE band:** trailing EPS times the 10th, 25th, 50th, 75th and 90th percentiles of the stock's own PE. EPS counts from the day after it was announced. The percentiles use the whole chosen window, so past parts of the band describe history; they weren't known at the time.
+- **DCF:** ten years of free cash flow to the firm. Growth holds for five years, then fades to the terminal rate. Banks, insurers and other financial companies are left out.
+
+## Run it
+
+```bash
+pip install -r requirements.txt
+python build_data.py            # or: python build_data.py AAPL 0700.HK, or --saved to recalculate offline
+node build_index.mjs
+python -m http.server 8600 --directory site
+```
+
+Tests: `python -m pytest tests` and `node --test`.
+
+## Limits
+
+- Data comes from Yahoo Finance and can be late or wrong. It is meant for personal use.
+- Yahoo has gaps in quarterly EPS for many Hong Kong stocks. Those use annual reports, which cover about four years, and the site says so.
+- Where Yahoo lacks a single quarter, it is estimated from the same quarter a year earlier and the growth since.
+- Announced EPS usually leaves out one-off items, so its PE can differ from the PE on reported earnings.
+- Research only, not investment advice.
+
+Charts use [TradingView Lightweight Charts™](https://www.tradingview.com/) (Apache 2.0; the licence and notice are in `site/vendor/`).

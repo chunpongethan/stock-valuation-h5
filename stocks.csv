@@ -1,0 +1,114 @@
+ticker,name,market
+0001.HK,CK Hutchison,HK
+0002.HK,CLP Holdings,HK
+0003.HK,HK & China Gas,HK
+0005.HK,HSBC Holdings,HK
+0006.HK,Power Assets,HK
+0016.HK,Sun Hung Kai Properties,HK
+0027.HK,Galaxy Entertainment,HK
+0066.HK,MTR Corporation,HK
+0175.HK,Geely Auto,HK
+0267.HK,CITIC,HK
+0386.HK,Sinopec,HK
+0388.HK,HKEX,HK
+0669.HK,Techtronic Industries,HK
+0688.HK,China Overseas Land,HK
+0700.HK,Tencent,HK
+0762.HK,China Unicom,HK
+0823.HK,Link REIT,HK
+0857.HK,PetroChina,HK
+0883.HK,CNOOC,HK
+0939.HK,China Construction Bank,HK
+0941.HK,China Mobile,HK
+0981.HK,SMIC,HK
+1024.HK,Kuaishou,HK
+1088.HK,China Shenhua,HK
+1093.HK,CSPC Pharmaceutical,HK
+1113.HK,CK Asset,HK
+1211.HK,BYD,HK
+1299.HK,AIA,HK
+1398.HK,ICBC,HK
+1810.HK,Xiaomi,HK
+2020.HK,Anta Sports,HK
+2318.HK,Ping An Insurance,HK
+2388.HK,BOC Hong Kong,HK
+2628.HK,China Life,HK
+3690.HK,Meituan,HK
+3968.HK,China Merchants Bank,HK
+3988.HK,Bank of China,HK
+9618.HK,JD.com,HK
+9888.HK,Baidu,HK
+9988.HK,Alibaba,HK
+9999.HK,NetEase,HK
+0017.HK,New World Development,HK
+0101.HK,Hang Lung Properties,HK
+0151.HK,Want Want China,HK
+0960.HK,Longfor Group,HK
+1044.HK,Hengan International,HK
+1833.HK,Ping An Good Doctor,HK
+2007.HK,Country Garden,HK
+2331.HK,Li Ning,HK
+6098.HK,Country Garden Services,HK
+AAPL,Apple,US
+ABBV,AbbVie,US
+ABT,Abbott Laboratories,US
+ACN,Accenture,US
+AMD,Advanced Micro Devices,US
+AMGN,Amgen,US
+AMZN,Amazon,US
+AVGO,Broadcom,US
+BAC,Bank of America,US
+BRK-B,Berkshire Hathaway,US
+CAT,Caterpillar,US
+COST,Costco,US
+CRM,Salesforce,US
+CSCO,Cisco,US
+CVX,Chevron,US
+DHR,Danaher,US
+GE,GE Aerospace,US
+GOOGL,Alphabet,US
+GS,Goldman Sachs,US
+HD,Home Depot,US
+IBM,IBM,US
+ISRG,Intuitive Surgical,US
+JNJ,Johnson & Johnson,US
+JPM,JPMorgan Chase,US
+KO,Coca-Cola,US
+LIN,Linde,US
+LLY,Eli Lilly,US
+MA,Mastercard,US
+MCD,McDonald's,US
+META,Meta Platforms,US
+MRK,Merck,US
+MS,Morgan Stanley,US
+MSFT,Microsoft,US
+NEE,NextEra Energy,US
+NFLX,Netflix,US
+NOW,ServiceNow,US
+NVDA,NVIDIA,US
+ORCL,Oracle,US
+PEP,PepsiCo,US
+PG,Procter & Gamble,US
+PM,Philip Morris,US
+QCOM,Qualcomm,US
+RTX,RTX,US
+TMO,Thermo Fisher,US
+TSLA,Tesla,US
+TXN,Texas Instruments,US
+UBER,Uber,US
+UNH,UnitedHealth,US
+V,Visa,US
+WMT,Walmart,US
+XOM,Exxon Mobil,US
+BA,Boeing,US
+C,Citigroup,US
+CVS,CVS Health,US
+F,Ford,US
+INTC,Intel,US
+KHC,Kraft Heinz,US
+MMM,3M,US
+NKE,Nike,US
+PFE,Pfizer,US
+PYPL,PayPal,US
+T,AT&T,US
+XRX,Xerox,US
