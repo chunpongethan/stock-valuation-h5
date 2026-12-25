@@ -443,7 +443,11 @@ def main(arguments: list[str]) -> int:
     for text in notes:
         print("  note:", text)
     # Fail the run, so the last site stays up, if Yahoo is refusing most requests.
-    return 0 if fresh >= 0.8 * len(stocks) else 1
+    if fresh >= 0.8 * len(stocks):
+        return 0
+    if os.environ.get("GITHUB_ACTIONS"):  # shown on the run's summary page
+        print(f"::error::Only {fresh} of {len(stocks)} stocks refreshed. First problems: {' | '.join(notes[:3])}")
+    return 1
 
 
 if __name__ == "__main__":
