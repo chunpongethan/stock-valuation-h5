@@ -46,18 +46,26 @@ jobs:
           wait $python_tests
 
       # Company facts are refetched weekly, and a stock Yahoo fails on keeps its last file.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             .cache
             site/data
-          key: data-${{ github.run_id }}
+          key: data-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: data-
 
       - name: Refresh the data
         run: |
           python -W ignore build_data.py
           node build_index.mjs
+
+      # Saved before publishing, so a failed publish doesn't cost another full download.
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            .cache
+            site/data
+          key: data-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/upload-pages-artifact@v3
         with:
