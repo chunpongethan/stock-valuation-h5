@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dcf, defaults, growthPath, peBand, quantile, scenarios, summary, trend, yearsBefore } from "../site/valuation.js";
+import { dcf, defaults, growthPath, peBand, peCeiling, quantile, scenarios, summary, trend, yearsBefore } from "../site/valuation.js";
 
 const near = (a, b, within = 1e-9) => assert.ok(Math.abs(a - b) <= within, `${a} is not ${b}`);
 const days = (n) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10));
@@ -54,6 +54,15 @@ test("the band breaks where EPS is negative or missing", () => {
   assert.equal(band.days, 198);
   band.lines.forEach((line) => { assert.equal(line[50], null); assert.equal(line[51], null); near(line[52], 100); });
   near(band.multiples[2], 20);
+});
+
+test("the PE panel cuts brief spikes but never today's PE", () => {
+  const eps = Array(400).fill(5);
+  for (let i = 100; i < 110; i++) eps[i] = 0.1; // PE 1000 for ten days
+  near(peCeiling(peBand(stock(Array(400).fill(100), eps), 0)), 40);
+  eps[399] = 0.1;
+  near(peCeiling(peBand(stock(Array(400).fill(100), eps), 0)), 1100, 1e-6);
+  assert.equal(peCeiling({ ok: false, now: null }), Infinity);
 });
 
 test("the window drops older PEs", () => {

@@ -1,8 +1,9 @@
 # Stock valuation bands
 
-A phone-first site showing 113 Hong Kong and US stocks against three yardsticks on one chart: the 200-day average, the stock's own PE band, and a DCF value.
+A phone-first site showing 113 Hong Kong and US stocks against three yardsticks on one chart: the 200-day SMA, the stock's own PE band, and a DCF value.
 
-- **200-day average:** a simple average of split-adjusted closes.
+- **200-day SMA:** the simple moving average of the last 200 split-adjusted closes.
+- **PE and EPS panels:** the daily PE and the trailing EPS behind it, under the price on the same dates. Short PE spikes from near-zero earnings can run off the top of the panel; its label says when.
 - **PE band:** trailing EPS times the 10th, 25th, 50th, 75th and 90th percentiles of the stock's own PE. EPS counts from the day after it was announced. The percentiles use the whole chosen window, so past parts of the band describe history; they weren't known at the time.
 - **DCF:** ten years of free cash flow to the firm. Growth holds for five years, then fades to the terminal rate. Banks, insurers and other financial companies are left out.
 
