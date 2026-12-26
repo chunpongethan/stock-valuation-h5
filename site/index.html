@@ -11,63 +11,62 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<button type="button" id="lang" lang="zh-Hant-HK">繁體中文</button>
 <main id="list" hidden>
   <header class="top">
-    <h1>Stock valuation bands</h1>
+    <h1 data-t="title">Stock valuation bands</h1>
     <p id="built" class="soft"></p>
   </header>
   <div class="tools">
-    <input id="search" type="search" placeholder="Name or ticker" aria-label="Search by name or ticker" autocomplete="off">
-    <div class="segments" id="market" role="group" aria-label="Market">
-      <button type="button" data-v="">All</button><button type="button" data-v="HK">HK</button><button type="button" data-v="US">US</button>
+    <input id="search" type="search" placeholder="Name or ticker" data-hint="search" aria-label="Search by name or ticker" data-label="searchLabel" autocomplete="off">
+    <div class="segments" id="market" role="group" aria-label="Market" data-label="market">
+      <button type="button" data-v="" data-t="all">All</button><button type="button" data-v="HK" data-t="hk">HK</button><button type="button" data-v="US" data-t="us">US</button>
     </div>
   </div>
-  <div class="listhead" role="group" aria-label="Sort by">
-    <button type="button" data-sort="n">Stock</button>
-    <button type="button" data-sort="sma">vs 200 SMA</button>
-    <button type="button" data-sort="rank">PE rank</button>
-    <button type="button" data-sort="gap">vs DCF</button>
+  <div class="listhead" role="group" aria-label="Sort by" data-label="sortBy">
+    <button type="button" data-sort="n" data-t="colStock">Stock</button>
+    <button type="button" data-sort="sma" data-t="colSma">vs 200 SMA</button>
+    <button type="button" data-sort="rank" data-t="colRank">PE rank</button>
+    <button type="button" data-sort="gap" data-t="colDcf">vs DCF</button>
   </div>
   <ul id="rows"></ul>
-  <p id="none" class="soft" hidden>No stock matches that search.</p>
-  <section class="notes">
-    <p><b>vs 200 SMA</b> is the price against its 200-day SMA, the simple moving average of the last 200 closes. <b>PE rank</b> is where today's PE sits in the stock's own last 10 years: 0% is the cheapest it has been, 100% the most expensive. <b>vs DCF</b> is the DCF value per share against the price: +20% means the DCF value is 20% above it.</p>
-  </section>
+  <p id="none" class="soft" data-t="none" hidden>No stock matches that search.</p>
+  <section class="notes"><p id="notes"></p></section>
 </main>
 
 <main id="stock" hidden>
-  <nav><a href="#/" id="back">All stocks</a></nav>
+  <nav><a href="#/" id="back" data-t="back">All stocks</a></nav>
   <header class="top">
     <div><h1 id="name"></h1><p id="sub" class="soft"></p></div>
     <div class="quote"><strong id="price"></strong><span id="date" class="soft"></span></div>
   </header>
   <section class="panel" id="chartpanel">
-    <div class="layers" role="group" aria-label="Chart layers">
-      <button type="button" data-layer="sma"><i class="key sma"></i>200-day SMA</button>
-      <button type="button" data-layer="pe"><i class="key pe"></i>PE band</button>
-      <button type="button" data-layer="dcf"><i class="key dcf"></i>DCF</button>
-      <button type="button" data-layer="ratio"><i class="key pe"></i>PE</button>
-      <button type="button" data-layer="eps"><i class="key eps"></i>EPS</button>
+    <div class="layers" role="group" aria-label="Chart layers" data-label="layers">
+      <button type="button" data-layer="sma"><i class="key sma"></i><span data-t="sma">200-day SMA</span></button>
+      <button type="button" data-layer="pe"><i class="key pe"></i><span data-t="band">PE band</span></button>
+      <button type="button" data-layer="dcf"><i class="key dcf"></i><span data-t="dcf">DCF</span></button>
+      <button type="button" data-layer="ratio"><i class="key pe"></i><span data-t="pe">PE</span></button>
+      <button type="button" data-layer="eps"><i class="key eps"></i><span data-t="eps">EPS</span></button>
     </div>
     <dl id="readout" aria-live="off"></dl>
     <div id="plot"><div id="chart"></div><p id="above" class="edge" hidden></p><p id="below" class="edge" hidden></p><p id="rationame" class="pane" hidden></p><p id="epsname" class="pane" hidden></p></div>
-    <div class="segments" id="range" role="group" aria-label="Chart range">
-      <button type="button" data-v="1">1Y</button><button type="button" data-v="3">3Y</button><button type="button" data-v="5">5Y</button><button type="button" data-v="10">10Y</button><button type="button" data-v="0">Max</button>
+    <div class="segments" id="range" role="group" aria-label="Chart range" data-label="range">
+      <button type="button" data-v="1" data-t="y1">1Y</button><button type="button" data-v="3" data-t="y3">3Y</button><button type="button" data-v="5" data-t="y5">5Y</button><button type="button" data-v="10" data-t="y10">10Y</button><button type="button" data-v="0" data-t="max">Max</button>
     </div>
   </section>
   <div class="cards">
-    <section class="panel" id="cardsma"><h2><i class="key sma"></i>200-day SMA</h2><div class="body"></div></section>
-    <section class="panel" id="cardpe"><h2><i class="key pe"></i>PE band</h2>
-      <div class="segments" id="window" role="group" aria-label="PE history used">
-        <button type="button" data-v="5">5 years</button><button type="button" data-v="10">10 years</button><button type="button" data-v="0">All</button>
+    <section class="panel" id="cardsma"><h2><i class="key sma"></i><span data-t="sma">200-day SMA</span></h2><div class="body"></div></section>
+    <section class="panel" id="cardpe"><h2><i class="key pe"></i><span data-t="band">PE band</span></h2>
+      <div class="segments" id="window" role="group" aria-label="PE history used" data-label="windowLabel">
+        <button type="button" data-v="5" data-t="w5">5 years</button><button type="button" data-v="10" data-t="w10">10 years</button><button type="button" data-v="0" data-t="w0">All</button>
       </div>
       <div class="body"></div></section>
-    <section class="panel" id="carddcf"><h2><i class="key dcf"></i>DCF value</h2><div class="body"></div>
+    <section class="panel" id="carddcf"><h2><i class="key dcf"></i><span data-t="dcfTitle">DCF value</span></h2><div class="body"></div>
       <form id="sliders" hidden>
-        <label for="growth">Growth, years 1 to 5<output id="growthout"></output></label><input id="growth" type="range" min="-5" max="25" step="0.5">
-        <label for="discount">Discount rate<output id="discountout"></output></label><input id="discount" type="range" min="6" max="14" step="0.5">
-        <label for="terminal">Growth after year 10<output id="terminalout"></output></label><input id="terminal" type="range" min="0" max="4" step="0.25">
-        <button type="reset" id="reset">Reset to defaults</button>
+        <label for="growth"><span data-t="growth">Growth, years 1 to 5</span><output id="growthout"></output></label><input id="growth" type="range" min="-5" max="25" step="0.5">
+        <label for="discount"><span data-t="discount">Discount rate</span><output id="discountout"></output></label><input id="discount" type="range" min="6" max="14" step="0.5">
+        <label for="terminal"><span data-t="terminal">Growth after year 10</span><output id="terminalout"></output></label><input id="terminal" type="range" min="0" max="4" step="0.25">
+        <button type="reset" id="reset" data-t="reset">Reset to defaults</button>
       </form>
       <div id="working"></div></section>
   </div>
@@ -75,8 +74,8 @@
 
 <p id="message" role="status"></p>
 <footer>
-  <p>Research only, not investment advice. Prices, earnings and cash flows come from Yahoo Finance and can be late or wrong.</p>
-  <p>Charts by <a href="https://www.tradingview.com/" rel="noopener">TradingView Lightweight Charts™</a>, © 2025 TradingView, Inc.</p>
+  <p data-t="advice">Research only, not investment advice. Prices, earnings and cash flows come from Yahoo Finance and can be late or wrong.</p>
+  <p><span data-t="chartsBy">Charts by </span><a href="https://www.tradingview.com/" rel="noopener">TradingView Lightweight Charts™</a><span data-t="chartsAfter">, © 2025 TradingView, Inc.</span></p>
 </footer>
 <script src="vendor/lightweight-charts.js" defer></script>
 <script type="module" src="app.js"></script>

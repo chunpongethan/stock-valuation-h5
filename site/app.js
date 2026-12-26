@@ -1,4 +1,5 @@
 import { dcf, defaults, peBand, peCeiling, peSeries, scenarios, trend, yearsBefore, BAND_LEVELS } from "./valuation.js";
+import { TEXT } from "./text.js";
 
 const $ = (id) => document.getElementById(id);
 const make = (tag, props = {}, ...children) => {
@@ -8,20 +9,37 @@ const make = (tag, props = {}, ...children) => {
 };
 const SYMBOL = { HKD: "HK$", USD: "$" };
 const money = (value, currency) => {
-  if (value === null || value === undefined) return "n/a";
+  if (value === null || value === undefined) return T.na;
   const digits = Math.abs(value) >= 1000 ? 0 : 2;
   return `${value < 0 ? "-" : ""}${SYMBOL[currency]}${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 };
-const billions = (value, currency) => `${value < 0 ? "-" : ""}${SYMBOL[currency]}${(Math.abs(value) / 1e9).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}bn`;
+const billions = (value, currency) => T.big(value, currency);
 const signed = (value, digits = 0) => `${value > 0 ? "+" : value < 0 ? "-" : ""}${Math.abs(value * 100).toFixed(digits)}%`;
 const percent = (value, digits = 0) => `${(value * 100).toFixed(digits)}%`;
-const day = (text) => new Date(`${text}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const WHY = {
-  financial: "A DCF doesn't suit banks, insurers and other financial companies: deposits and client money distort their cash flow.",
-  lender: "This group owns a bank or lending arm, and its deposits or loans are mixed into the accounts, so a DCF would be meaningless.",
-  history: "Yahoo has fewer than three years of cash flow for this company, too few for a DCF.",
-  negative: "Free cash flow has averaged below zero over the last three years, so there is nothing to project.",
-};
+const day = (text) => T.day(text);
+
+// ---------- language ----------
+
+// The address wins, then the last choice, then the phone's own language.
+function chosen() {
+  const asked = new URLSearchParams(location.search).get("lang");
+  if (asked) return asked.toLowerCase().startsWith("zh") ? "zh" : "en";
+  try { const saved = localStorage.getItem("lang"); if (TEXT[saved]) return saved; } catch { /* storage is blocked */ }
+  return navigator.language?.toLowerCase().startsWith("zh") ? "zh" : "en";
+}
+let lang = chosen();
+let T = TEXT[lang];
+const nameOf = (ticker, name) => T.names[ticker] ?? name;
+
+function drawWords() {
+  document.documentElement.lang = T.code;
+  for (const node of document.querySelectorAll("[data-t]")) node.textContent = T[node.dataset.t];
+  for (const node of document.querySelectorAll("[data-label]")) node.setAttribute("aria-label", T[node.dataset.label]);
+  $("search").placeholder = T.search;
+  $("notes").replaceChildren(...T.notes.flatMap(([term, rest]) => [make("b", { textContent: term }), rest]));
+  $("lang").textContent = T.other;
+  $("lang").lang = lang === "en" ? "zh-Hant-HK" : "en";
+}
 
 async function load(path) {
   const response = await fetch(path, { cache: "no-cache" });
@@ -50,7 +68,7 @@ function spark(points) {
 }
 
 function row(stock) {
-  const cell = (value) => make("span", value === null ? { textContent: "n/a", className: "na" } : { textContent: signed(value) });
+  const cell = (value) => make("span", value === null ? { textContent: T.na, className: "na" } : { textContent: signed(value) });
   const rank = cell(null);
   if (stock.rank !== null) {
     rank.className = "";
@@ -58,18 +76,19 @@ function row(stock) {
     const dot = make("i");
     dot.style.left = percent(stock.rank);
     rank.append(make("span", { className: "rank" }, dot));
-  } else if (stock.loss) rank.textContent = "loss";
-  const name = make("div", {}, make("b", { textContent: stock.n }), make("small", { textContent: `${stock.t}  ${money(stock.p, stock.c)}` }));
-  return make("li", {}, make("a", { className: "row", href: `#/${stock.t}` }, name, spark(stock.spark), cell(stock.sma), rank, stock.dcf !== null && stock.dcf <= 0 ? make("span", { textContent: "below 0", className: "na" }) : cell(stock.gap)));
+  } else if (stock.loss) rank.textContent = T.loss;
+  const name = make("div", {}, make("b", { textContent: nameOf(stock.t, stock.n) }), make("small", { textContent: `${stock.t}  ${money(stock.p, stock.c)}` }));
+  return make("li", {}, make("a", { className: "row", href: `#/${stock.t}` }, name, spark(stock.spark), cell(stock.sma), rank, stock.dcf !== null && stock.dcf <= 0 ? make("span", { textContent: T.below0, className: "na" }) : cell(stock.gap)));
 }
 
 function drawList() {
   const words = $("search").value.trim().toLowerCase();
   const key = list.sort;
-  const shown = list.data.stocks.filter((s) => (!list.market || s.m === list.market) && (!words || s.n.toLowerCase().includes(words) || s.t.toLowerCase().includes(words)));
+  const byName = (a, b) => nameOf(a.t, a.n).localeCompare(nameOf(b.t, b.n), T.code);
+  const shown = list.data.stocks.filter((s) => (!list.market || s.m === list.market) && (!words || s.n.toLowerCase().includes(words) || TEXT.zh.names[s.t]?.toLowerCase().includes(words) || s.t.toLowerCase().includes(words)));
   shown.sort((a, b) => {
-    if (key === "n") return (list.down ? -1 : 1) * a.n.localeCompare(b.n);
-    if (a[key] === null || b[key] === null) return (a[key] === null) - (b[key] === null) || a.n.localeCompare(b.n);
+    if (key === "n") return (list.down ? -1 : 1) * byName(a, b);
+    if (a[key] === null || b[key] === null) return (a[key] === null) - (b[key] === null) || byName(a, b);
     return (list.down ? -1 : 1) * (a[key] - b[key]);
   });
   $("rows").replaceChildren(...shown.map(row));
@@ -84,8 +103,8 @@ function drawList() {
 async function showList() {
   list.data ??= await load("data/index.json");
   const newest = (market) => list.data.stocks.filter((s) => s.m === market).map((s) => s.d).sort().at(-1);
-  $("built").textContent = `Closing prices: HK ${day(newest("HK"))}, US ${day(newest("US"))}`;
-  document.title = "Stock valuation bands";
+  $("built").textContent = T.built(day(newest("HK")), day(newest("US")));
+  document.title = T.title;
   drawList();
 }
 
@@ -145,7 +164,7 @@ function drawChart() {
     timeScale: { borderColor: rule, minBarSpacing: 0.02, fixLeftEdge: true, fixRightEdge: true },
     crosshair: { mode: L.CrosshairMode.Magnet, vertLine: { color: soft, labelBackgroundColor: ink }, horzLine: { visible: false, labelVisible: false } },
     handleScroll: { vertTouchDrag: false },
-    localization: { priceFormatter: (value) => value.toLocaleString("en-US", { maximumFractionDigits: value >= 100 ? 0 : value >= 10 ? 1 : 2 }) },
+    localization: { locale: T.code, dateFormat: T.chartDate, priceFormatter: (value) => value.toLocaleString("en-US", { maximumFractionDigits: value >= 100 ? 0 : value >= 10 ? 1 : 2 }) },
   });
   view.chart = chart;
   const add = (values, colour, lineWidth, extra = {}) => runs(stock.dates, values).forEach((data) => {
@@ -210,6 +229,13 @@ function drawChart() {
   drawReadout(-1);
 }
 
+// The same dates stay on screen.
+function redrawChart() {
+  const range = view.chart.timeScale().getVisibleLogicalRange();
+  drawChart();
+  if (range) view.chart.timeScale().setVisibleLogicalRange(range);
+}
+
 function drawDcfLines() {
   const L = window.LightweightCharts;
   view.dcfLines.forEach((line) => view.price.removePriceLine(line));
@@ -219,7 +245,7 @@ function drawDcfLines() {
     for (const [name, value] of Object.entries(levels)) {
       if (value === null || value <= 0) continue;
       view.dcfLines.push(view.price.createPriceLine({
-        price: value, color: view.dcfColour, lineWidth: name === "base" ? 2 : 1, title: `DCF ${name}`,
+        price: value, color: view.dcfColour, lineWidth: name === "base" ? 2 : 1, title: `DCF ${T.cases[name]}`,
         lineStyle: name === "base" ? L.LineStyle.Solid : L.LineStyle.Dashed, axisLabelVisible: name === "base",
         axisLabelColor: css("ink"), axisLabelTextColor: css("panel"),
       }));
@@ -245,7 +271,7 @@ function drawEdges() {
   }
   for (const side of ["above", "below"]) {
     $(side).hidden = !beyond[side].length;
-    const names = beyond[side].map(([name, value]) => `${name} ${value > 0 ? money(value, view.stock.currency) : "below zero"}`).join(", ");
+    const names = beyond[side].map(([name, value]) => `${T.cases[name]} ${value > 0 ? money(value, view.stock.currency) : T.belowZero}`).join(", ");
     $(side).textContent = `${side === "above" ? "↑" : "↓"} DCF ${names}`;
   }
 }
@@ -260,13 +286,13 @@ function drawPaneNames(heights) {
     if (i < 0) continue;
     node.style.top = `${heights.slice(0, i + 1).reduce((sum, h) => sum + h + 1, 0) + 5}px`; // 1px separators
     if (name === "eps") {
-      node.replaceChildren(make("b", { textContent: "EPS" }), ` ${stock.epsSource === "annual" ? "latest annual report" : "last four quarters"}, ${SYMBOL[stock.currency]}`);
+      node.replaceChildren(make("b", { textContent: T.eps }), T.epsPane(stock.epsSource === "annual" ? T.epsAnnual : T.epsQuarterly, SYMBOL[stock.currency]));
       continue;
     }
     const seen = view.chart.timeScale().getVisibleLogicalRange();
     const top = seen && peSeries(stock.close, stock.eps).slice(Math.max(0, Math.floor(seen.from)), Math.ceil(seen.to) + 1).reduce((max, v) => Math.max(max, v ?? 0), 0);
     const cut = top && view.ratio.priceToCoordinate(top) < 0;
-    node.replaceChildren(make("b", { textContent: "PE" }), `${band.ok ? ` dashed: median ${band.multiples[2].toFixed(1)}` : ""}${cut ? ", spikes cut off" : ""}`);
+    node.replaceChildren(make("b", { textContent: T.pe }), T.pePane(band.ok && band.multiples[2].toFixed(1), cut));
   }
 }
 
@@ -284,15 +310,15 @@ function drawReadout(at) {
   const i = at < 0 ? stock.dates.length - 1 : at;
   const item = (label, value, key) => make("div", {}, ...(key ? [make("i", { className: `key ${key}` })] : []), make("dt", { textContent: label }), make("dd", { textContent: value }));
   const items = [item(day(stock.dates[i]), money(stock.close[i], stock.currency), "price")];
-  if (layers.sma) items.push(item("200-day SMA", money(stock.sma[i], stock.currency), "sma"));
+  if (layers.sma) items.push(item(T.sma, money(stock.sma[i], stock.currency), "sma"));
   const has = usable(), eps = stock.eps[i];
   if (layers.pe || (layers.ratio && has.ratio)) {
-    items.push(item("PE", eps === null ? "n/a" : eps <= 0 ? "loss" : (stock.close[i] / eps).toFixed(1), "pe"));
-    if (layers.pe && band.ok && eps > 0) items.push(item("Median PE price", money(band.lines[2][i], stock.currency), "pe"));
+    items.push(item(T.pe, eps === null ? T.na : eps <= 0 ? T.loss : (stock.close[i] / eps).toFixed(1), "pe"));
+    if (layers.pe && band.ok && eps > 0) items.push(item(T.medianPrice, money(band.lines[2][i], stock.currency), "pe"));
   }
-  if (layers.eps && has.eps) items.push(item("EPS", money(eps, stock.currency), "eps"));
+  if (layers.eps && has.eps) items.push(item(T.eps, money(eps, stock.currency), "eps"));
   const levels = layers.dcf && dcfLevels();
-  if (levels) items.push(item("DCF base", levels.base > 0 ? money(levels.base, stock.currency) : "below zero", "dcf"));
+  if (levels) items.push(item(T.dcfBase, levels.base > 0 ? money(levels.base, stock.currency) : T.belowZero, "dcf"));
   $("readout").replaceChildren(...items);
 }
 
@@ -308,10 +334,10 @@ function drawSmaCard() {
   const { stock } = view;
   const line = trend(stock);
   const body = $("cardsma").querySelector(".body");
-  if (!line.ok) return body.replaceChildren(text("Fewer than 200 days of prices."));
+  if (!line.ok) return body.replaceChildren(text(T.smaShort));
   body.replaceChildren(
-    lead(`${percent(Math.abs(line.gap), 1)} ${line.gap >= 0 ? "above" : "below"}`),
-    text(`The price is ${money(stock.close.at(-1), stock.currency)} and its simple moving average over the last 200 trading days is ${money(line.average, stock.currency)}. The SMA is ${line.rising ? "rising" : "falling"}, compared with 20 trading days ago.`),
+    lead(T.smaLead(percent(Math.abs(line.gap), 1), line.gap >= 0)),
+    text(T.smaText(money(stock.close.at(-1), stock.currency), money(line.average, stock.currency), line.rising)),
   );
 }
 
@@ -321,21 +347,20 @@ function drawPeCard() {
   const body = $("cardpe").querySelector(".body");
   const parts = [];
   const eps = stock.eps.at(-1);
-  if (stock.epsSource === "none") parts.push(text("Yahoo has no usable earnings history for this stock, so there is no PE band."));
-  else if (eps === null) parts.push(lead("No PE today"), text("The latest trailing earnings are missing or too small to give a meaningful PE."));
-  else if (eps <= 0) parts.push(lead("Loss-making"), text(`Trailing earnings are ${money(eps, stock.currency)} a share, so there is no PE today.`));
-  else if (band.ok) parts.push(lead(`PE ${band.now.toFixed(1)}`), text(`Higher than or equal to ${percent(band.rank)} of trading days since ${day(band.first)}. Trailing earnings are ${money(eps, stock.currency)} a share.`));
-  else parts.push(lead(`PE ${band.now.toFixed(1)}`), text("There is too little PE history for a band."));
+  if (stock.epsSource === "none") parts.push(text(T.peNone));
+  else if (eps === null) parts.push(lead(T.peMissing[0]), text(T.peMissing[1]));
+  else if (eps <= 0) parts.push(lead(T.peLoss[0]), text(T.peLoss[1](money(eps, stock.currency))));
+  else if (band.ok) parts.push(lead(T.peLead(band.now.toFixed(1))), text(T.peRank(percent(band.rank), day(band.first), money(eps, stock.currency))));
+  else parts.push(lead(T.peLead(band.now.toFixed(1))), text(T.peShort));
   if (band.ok) {
-    const names = ["10th percentile", "25th", "Median", "75th", "90th"];
-    parts.push(table(["Band line", "PE", eps > 0 ? "Price today" : ""], BAND_LEVELS.map((_, i) => [names[i], band.multiples[i].toFixed(1), eps > 0 ? money(band.multiples[i] * eps, stock.currency) : ""])));
+    parts.push(table([T.bandHead[0], T.bandHead[1], eps > 0 ? T.bandHead[2] : ""], BAND_LEVELS.map((_, i) => [T.bandNames[i], band.multiples[i].toFixed(1), eps > 0 ? money(band.multiples[i] * eps, stock.currency) : ""])));
   }
-  if (stock.epsSource === "annual") parts.push(text("Uses annual reports, because Yahoo's quarterly results for this stock have gaps. The band covers only about four years, and earnings can be over a year old.", "warn"));
+  if (stock.epsSource === "annual") parts.push(text(T.annual, "warn"));
   else if (stock.epsSource === "quarterly" && band.now > 0 && stock.yahooPe && Math.abs(band.now / stock.yahooPe - 1) > 0.25) {
-    parts.push(text(`Uses announced earnings, which usually leave out one-off items. On reported earnings Yahoo's PE is ${stock.yahooPe.toFixed(1)}.`, "warn"));
+    parts.push(text(T.announced(stock.yahooPe.toFixed(1)), "warn"));
   }
-  if (stock.epsEstimated) parts.push(text("Yahoo is missing one of the last four quarters, so it is estimated from the same quarter a year earlier and the growth since.", "warn"));
-  if (stock.reportsIn !== stock.currency) parts.push(text(`Earnings are converted from ${stock.reportsIn} at each day's rate.`, "soft"));
+  if (stock.epsEstimated) parts.push(text(T.estimated, "warn"));
+  if (stock.reportsIn !== stock.currency) parts.push(text(T.converted(stock.reportsIn), "soft"));
   body.replaceChildren(...parts);
 }
 
@@ -344,33 +369,43 @@ function drawDcfCard() {
   const body = $("carddcf").querySelector(".body");
   $("sliders").hidden = !stock.dcf.ok;
   $("working").replaceChildren();
-  if (!stock.dcf.ok) return body.replaceChildren(lead("Not applicable"), text(WHY[stock.dcf.why]));
+  if (!stock.dcf.ok) return body.replaceChildren(lead(T.dcfNo), text(T.why[stock.dcf.why]));
   const inputs = stock.dcf, c = stock.currency, price = stock.close.at(-1);
   const levels = dcfLevels();
   const value = dcf(inputs, assume);
   const gap = levels.base / price - 1;
   body.replaceChildren(
-    lead(levels.base > 0 ? `${money(levels.base, c)} a share` : "Below zero"),
+    lead(levels.base > 0 ? T.dcfLead(money(levels.base, c)) : T.dcfBelow),
     text(levels.base > 0
-      ? `${percent(Math.abs(gap))} ${gap >= 0 ? "above" : "below"} the price. Low case ${levels.low > 0 ? money(levels.low, c) : "below zero"}, high case ${money(levels.high, c)}.`
-      : "Debt and minority interests are worth more than the projected cash flow on these assumptions."),
+      ? T.dcfText(percent(Math.abs(gap)), gap >= 0, levels.low > 0 ? money(levels.low, c) : T.belowZero, money(levels.high, c))
+      : T.dcfNegative),
   );
   for (const name of ["growth", "discount", "terminal"]) {
     $(name).value = assume[name] * 100;
     $(`${name}out`).textContent = percent(assume[name], name === "terminal" ? 2 : 1);
   }
-  const growth = inputs.growth === null ? "" : ` Revenue grew ${signed(inputs.growth, 1)} a year over the reported years; the default growth limits that to between 0% and 15%.`;
+  const growth = inputs.growth === null ? "" : T.revenue(signed(inputs.growth, 1));
   $("working").replaceChildren(
-    table(["How it adds up", billions(1e9, c).replace(/[\d.]+bn/, "bn")], [
-      ["Cash flow, years 1 to 10", billions(value.explicit, c)],
-      ["Cash flow after year 10", billions(value.later, c)],
-      ["Cash and short-term investments", billions(inputs.cash, c)],
-      ["Debt", billions(-inputs.debt, c)],
-      ["Minority interests", billions(-inputs.minority, c)],
-      [`Value of ${(inputs.shares / 1e9).toFixed(2)}bn shares`, billions(value.equity, c)],
+    table([T.adds, T.bigUnit(c)], [
+      [T.explicit, billions(value.explicit, c)],
+      [T.later, billions(value.later, c)],
+      [T.cash, billions(inputs.cash, c)],
+      [T.debt, billions(-inputs.debt, c)],
+      [T.minority, billions(-inputs.minority, c)],
+      [T.equity(inputs.shares), billions(value.equity, c)],
     ], true),
-    text(`Starts from ${billions(inputs.flow, c)} a year, the average free cash flow before interest for the three years to ${day(inputs.year_end)}.${growth} The low and high cases move growth by 3 points and the discount rate by 1 point.`, "soft"),
+    text(T.starts(billions(inputs.flow, c), day(inputs.year_end), growth), "soft"),
   );
+}
+
+function drawHeading() {
+  const { stock } = view;
+  const name = nameOf(stock.ticker, stock.name);
+  document.title = T.stockTitle(name);
+  $("name").textContent = name;
+  $("sub").textContent = [stock.ticker, T.industries[stock.industry] ?? stock.industry].filter(Boolean).join(", ");
+  $("price").textContent = money(stock.close.at(-1), stock.currency);
+  $("date").textContent = T.close(day(stock.updated));
 }
 
 async function showStock(ticker) {
@@ -378,11 +413,7 @@ async function showStock(ticker) {
   view.stock = stock;
   view.assume = stock.dcf.ok ? defaults(stock) : null;
   view.band = peBand(stock, view.window);
-  document.title = `${stock.name} valuation`;
-  $("name").textContent = stock.name;
-  $("sub").textContent = [stock.ticker, stock.industry].filter(Boolean).join(", ");
-  $("price").textContent = money(stock.close.at(-1), stock.currency);
-  $("date").textContent = `Close, ${day(stock.updated)}`;
+  drawHeading();
   $("stock").hidden = false;
   drawLayers();
   drawSmaCard();
@@ -419,9 +450,22 @@ document.querySelector(".layers").addEventListener("click", (event) => {
   if (!name) return;
   view.layers[name] = !view.layers[name];
   drawLayers();
-  const range = view.chart.timeScale().getVisibleLogicalRange();
-  drawChart();
-  if (range) view.chart.timeScale().setVisibleLogicalRange(range);
+  redrawChart();
+});
+$("lang").addEventListener("click", () => {
+  lang = lang === "en" ? "zh" : "en";
+  T = TEXT[lang];
+  try { localStorage.setItem("lang", lang); } catch { /* storage is blocked */ }
+  const address = new URL(location);
+  address.searchParams.set("lang", lang);
+  history.replaceState(null, "", address);
+  drawWords();
+  if ($("stock").hidden) return route();
+  drawHeading();
+  drawSmaCard();
+  drawPeCard();
+  drawDcfCard();
+  redrawChart();
 });
 $("range").addEventListener("click", (event) => {
   const button = event.target.closest("button");
@@ -476,9 +520,10 @@ async function route() {
     }
   } catch (error) {
     console.error(error);
-    if (mine === turn) $("message").replaceChildren(ticker ? `Couldn't load ${ticker}. ` : "Couldn't load the stock list. Check your connection and reload.", ...(ticker ? [make("a", { href: "#/", textContent: "Back to all stocks" })] : []));
+    if (mine === turn) $("message").replaceChildren(ticker ? T.failStock(ticker) : T.failList, ...(ticker ? [make("a", { href: "#/", textContent: T.backLink })] : []));
   }
 }
+drawWords();
 addEventListener("hashchange", route);
 if (window.LightweightCharts) route();
 else addEventListener("DOMContentLoaded", route);
