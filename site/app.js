@@ -190,18 +190,19 @@ function drawChart() {
   const { stock, layers } = view;
   const has = usable();
   view.chart?.remove();
-  for (const id of ["above", "below"]) $(id).hidden = true; // the last chart's labels
+  for (const id of ["above", "below", "epstag"]) $(id).hidden = true; // the last chart's labels
   const L = window.LightweightCharts;
   const [ink, soft, rule, smaColour, peColour, dcfColour] = ["ink", "soft", "rule", "sma", "pe", "dcf"].map(css);
   const chart = L.createChart($("chart"), {
     autoSize: true,
     layout: { background: { color: "transparent" }, textColor: soft, fontSize: 12, fontFamily: getComputedStyle(document.body).fontFamily, attributionLogo: true },
     grid: { vertLines: { visible: false }, horzLines: { color: rule } },
+    leftPriceScale: { visible: layers.ratio && has.ratio, borderVisible: false, textColor: css("ratio"), ensureEdgeTickMarksVisible: true, scaleMargins: { top: 0.06, bottom: 0.06 } },
     rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.06, bottom: 0.06 } },
     timeScale: { borderColor: rule, minBarSpacing: 0.02, fixLeftEdge: true, fixRightEdge: true },
     crosshair: { mode: L.CrosshairMode.Magnet, vertLine: { color: soft, labelBackgroundColor: ink }, horzLine: { visible: false, labelVisible: false } },
     handleScroll: { vertTouchDrag: false },
-    localization: { locale: T.code, dateFormat: T.chartDate, priceFormatter: (value) => value.toLocaleString("en-US", { maximumFractionDigits: value >= 100 ? 0 : value >= 10 ? 1 : 2 }) },
+    localization: { locale: T.code, dateFormat: T.chartDate, priceFormatter: (value) => value < 0 ? "" : value.toLocaleString("en-US", { maximumFractionDigits: value >= 100 ? 0 : value >= 10 ? 1 : 2 }) },
   });
   view.chart = chart;
   const add = (values, colour, lineWidth, extra = {}) => runs(stock.dates, values).forEach((data) => {
@@ -212,16 +213,16 @@ function drawChart() {
     view.band.lines.forEach((line, i) => add(line, fade(peColour, looks[i][0]), looks[i][1], { lineStyle: i === 0 || i === 4 ? L.LineStyle.Dotted : L.LineStyle.Solid }));
   }
   if (layers.sma) add(stock.sma, smaColour, 2);
-  // PE and EPS share the plot, each on a scale of its own, named beside its latest value. The price goes on top.
-  view.ratio = null;
+  // PE reads off the left axis. EPS has a scale of its own, named beside its latest value. The price goes on top.
+  view.ratio = view.eps = null;
   for (const name of ["ratio", "eps"]) {
     if (!layers[name] || !has[name]) continue;
     const ceiling = name === "ratio" ? peCeiling(view.band) : Infinity;
     for (const data of runs(stock.dates, name === "eps" ? stock.eps : peSeries(stock.close, stock.eps))) {
       const today = data.at(-1).time === stock.dates.at(-1);
       const series = chart.addSeries(L.LineSeries, {
-        color: css(name), lineWidth: name === "eps" ? 2 : 1, priceLineVisible: false, crosshairMarkerRadius: 4, priceScaleId: name,
-        lastValueVisible: today, title: today ? { ratio: "PE", eps: "EPS" }[name] : "",
+        color: css(name), lineWidth: name === "eps" ? 2 : 1, priceLineVisible: false, crosshairMarkerRadius: 4, priceScaleId: name === "ratio" ? "left" : name,
+        lastValueVisible: today && name === "ratio", title: today && name === "ratio" ? "PE" : "",
         lineType: name === "eps" ? L.LineType.WithSteps : L.LineType.Simple,
         autoscaleInfoProvider: (original) => {
           const info = original();
@@ -233,6 +234,7 @@ function drawChart() {
       series.setData(data);
       series.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.06 } });
       if (name === "ratio") view.ratio = series;
+      else if (today) view.eps = series;
     }
   }
   view.price = chart.addSeries(L.LineSeries, {
@@ -294,6 +296,7 @@ function drawEdges() {
   const height = view.chart.panes()[0].getHeight();
   $("below").style.top = `${height}px`;
   drawScaleNote();
+  drawEpsTag(height);
   const beyond = { above: [], below: [] };
   if (levels) for (const [name, value] of Object.entries(levels)) {
     const y = value === null ? null : view.price.priceToCoordinate(value);
@@ -308,7 +311,17 @@ function drawEdges() {
   }
 }
 
-// Says that PE and EPS aren't read off the price axis.
+// The chart would repeat this on both axes, over the PE's own value on the left.
+function drawEpsTag(height) {
+  const value = view.stock.eps.at(-1);
+  const y = view.eps ? view.eps.priceToCoordinate(value) : null;
+  $("epstag").hidden = y === null || y < 0 || y > height;
+  $("epstag").textContent = `EPS ${money(value, view.stock.currency)}`;
+  $("epstag").style.top = `${y}px`;
+  $("epstag").style.right = `${view.chart.priceScale("right").width()}px`;
+}
+
+// Says which axis is which, and that EPS has none.
 function drawScaleNote() {
   const { stock, layers, band, chart, ratio } = view;
   const has = usable();

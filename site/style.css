@@ -91,6 +91,7 @@ nav a::before{content:"←";margin-right:8px}
 #chart{height:clamp(340px,56vh,560px)}
 #scales{margin-top:6px;font-size:13px}
 .edge{position:absolute;left:8px;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:2px 8px;font-size:13px;z-index:3;pointer-events:none}
+#epstag{position:absolute;z-index:3;transform:translateY(-50%);background:var(--eps);color:var(--panel);font-size:12px;line-height:18px;padding:0 5px;border-radius:2px;pointer-events:none}
 #above{top:6px}#below{transform:translateY(calc(-100% - 6px))}
 #range{margin-top:10px}
 
