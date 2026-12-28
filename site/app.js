@@ -306,6 +306,7 @@ function drawEdges() {
   }
   for (const side of ["above", "below"]) {
     $(side).hidden = !beyond[side].length;
+    $(side).style.left = `${view.chart.priceScale("left").width() + 8}px`; // clear of the PE axis
     const names = beyond[side].map(([name, value]) => `${T.cases[name]} ${value > 0 ? money(value, view.stock.currency) : T.belowZero}`).join(", ");
     $(side).textContent = `${side === "above" ? "↑" : "↓"} DCF ${names}`;
   }
