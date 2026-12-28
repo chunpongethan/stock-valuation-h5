@@ -47,12 +47,21 @@ EPS_EXPIRES_DAYS = 200      # quarterly EPS this old means a results date is mis
 ANNUAL_EXPIRES_DAYS = 500   # known-from to the next year's known-from, plus slack
 MIN_QUARTERLY_TTM = 0.40    # below this, rounding each quarter to a cent moves the total over 5%
 AGREEMENT = (0.6, 1.7)      # HK only: announced EPS over reported EPS, else the units are wrong
+ENOUGH_QUARTERLY_DAYS = 375 # with this much, current quarterly EPS beats a longer but older annual history
+SPLIT_LOOKBACK_DAYS = 730   # Yahoo can be months late in adjusting announced EPS for a split
 SHARE_BASIS = (0.67, 1.5)   # Yahoo's market cap over price times reported shares
 
 MARKETS = {"HK": ("HKD", "Asia/Hong_Kong"), "US": ("USD", "America/New_York")}
 CLOSE_CUTOFF_HOUR = 17      # today's bar counts as complete after this local hour
 # Groups whose accounts include a bank or lender that Yahoo's industry label doesn't show.
-OWNS_LENDER = {"0267.HK", "F"}
+OWNS_LENDER = {"0267.HK", "F", "AXP", "DE", "TM", "SONY"}
+# Foreign companies in New York. Ordinary shares behind one US share, where it isn't one:
+ADS_RATIO = {"TSM": 5, "SHEL": 2, "BHP": 2, "TM": 10, "HDB": 3, "IBN": 2, "SNY": 0.5, "PDD": 4, "SMFG": 1.2}
+# These report in another currency, but Yahoo gives their announced EPS in US dollars. (Checked against
+# annual reports: ASML, Novo Nordisk, PDD, Royal Bank, Spotify and TD are in the reporting currency.)
+EPS_IN_USD = {"TSM", "TM", "SAP", "MUFG", "SAN", "SONY", "HDB", "SMFG", "IBN", "SNY", "BBVA"}
+# AstraZeneca's announced EPS still counts the half shares it traded as before February 2026.
+ANNUAL_EPS_ONLY = {"AZN"}
 # Yahoo says CNY, but SMIC reports, and Yahoo shows, US dollars.
 REPORTING_CURRENCY = {"0981.HK": "USD"}
 NO_DCF_INDUSTRIES = ("bank", "insurance", "capital markets", "financial data", "asset management", "financial conglomerates")
@@ -133,6 +142,15 @@ def dividend(info: dict) -> float | None:
     return 0.0 if rate is None and number(info.get("dividendYield")) == 0 else rate
 
 
+def fetch_splits(stock: yf.Ticker) -> list:
+    """[(date, new shares per old)], the last few years. EPS usually arrives adjusted, so a failure isn't fatal."""
+    try:
+        splits = retry(lambda: stock.splits)
+        return [(str(day.date()), float(ratio)) for day, ratio in splits.items() if ratio > 0][-5:]
+    except Exception:
+        return []
+
+
 def fetch_facts(ticker: str, market: str) -> dict:
     stock = yf.Ticker(ticker)
     info = retry(lambda: stock.info)
@@ -150,9 +168,9 @@ def fetch_facts(ticker: str, market: str) -> dict:
         "industry": info.get("industry") or "", "sector": info.get("sector") or "",
         "shares": number(info.get("impliedSharesOutstanding")) or number(info.get("sharesOutstanding")),
         "price": number(info.get("currentPrice")) or number(info.get("regularMarketPrice")),
-        "market_cap": number(info.get("marketCap")), "yahoo_pe": number(info.get("trailingPE")),
+        "market_cap": number(info.get("marketCap")), "yahoo_pe": number(info.get("trailingPE")), "yahoo_eps": number(info.get("trailingEps")),
         "dividend": dividend(info),
-        "announced": announced, "annual": annual,
+        "announced": announced, "annual": annual, "splits": fetch_splits(stock),
     }
 
 
@@ -297,6 +315,51 @@ def annual_eps(annual: list[dict]) -> list[tuple[pd.Timestamp, float]]:
             for row in annual if row["net_income"] is not None and row["shares"]]
 
 
+def split_adjusted(facts: dict) -> list:
+    """Announced EPS, with quarters before a recent split divided by it if Yahoo hasn't done so yet.
+
+    An unadjusted split shows as a drop of about its own size between the quarters either side."""
+    announced = [tuple(row) for row in facts["announced"]]
+    for day, ratio in facts.get("splits") or []:
+        if (pd.Timestamp(facts["fetched"]) - pd.Timestamp(day)).days > SPLIT_LOOKBACK_DAYS or 2 / 3 < ratio < 1.5:
+            continue
+        before = [eps for date, eps in announced if date < day]
+        after = [eps for date, eps in announced if date >= day]
+        yahoo = trailing_eps(facts)
+        if before and after:
+            old, new = before[-1], after[0]
+        elif len(before) >= 4 and yahoo:
+            old, new = sum(before[-4:]), yahoo
+        else:
+            continue
+        if old > 0 and new > 0 and abs(math.log(old / new) - math.log(ratio)) < abs(math.log(old / new)):
+            announced = [(date, eps / ratio if date < day else eps) for date, eps in announced]
+    return announced
+
+
+def trailing_eps(facts: dict) -> float | None:
+    """Yahoo's own trailing EPS, in the listing currency."""
+    if facts.get("yahoo_eps"):
+        return facts["yahoo_eps"]
+    return facts["price"] / facts["yahoo_pe"] if facts["price"] and facts["yahoo_pe"] else None
+
+
+def per_listed_share(facts: dict, rates: pd.Series | None) -> tuple[dict, bool]:
+    """Facts with EPS put on the basis of the listed share, and whether that EPS is already in the listing currency."""
+    ticker = facts.get("ticker")
+    in_usd = ticker in EPS_IN_USD and rates is not None
+    annual = []
+    for row in facts["annual"]:
+        row = dict(row)
+        if row["shares"]:
+            row["shares"] /= ADS_RATIO.get(ticker, 1)
+        if in_usd and row["net_income"] is not None:
+            row["net_income"] *= float(rates.asof(max(pd.Timestamp(row["period_end"]), rates.index[0])))
+        annual.append(row)
+    announced = [] if ticker in ANNUAL_EPS_ONLY else split_adjusted(facts)
+    return {**facts, "announced": announced, "annual": annual}, in_usd
+
+
 def agreement(ttm: list, annual: list[dict]) -> float | None:
     """The median of announced over reported EPS at each year end they share."""
     ratios = []
@@ -318,7 +381,7 @@ def shares_usable(facts: dict) -> bool:
     return SHARE_BASIS[0] <= facts["market_cap"] / (facts["price"] * shares[-1]) <= SHARE_BASIS[1]
 
 
-def eps_series(index: pd.DatetimeIndex, facts: dict, market: str) -> tuple[np.ndarray, str, float | None]:
+def eps_series(index: pd.DatetimeIndex, facts: dict, market: str, rate: float = 1.0) -> tuple[np.ndarray, str, float | None]:
     """Daily trailing EPS in the reporting currency, its source, and how announced EPS compares with reports."""
     ttm = quarterly_ttm(facts["announced"])
     ratio = agreement(ttm, facts["annual"])
@@ -326,8 +389,10 @@ def eps_series(index: pd.DatetimeIndex, facts: dict, market: str) -> tuple[np.nd
     units_ok = market == "US" or (ratio is not None and AGREEMENT[0] <= ratio <= AGREEMENT[1])
     current = len(index) > 0 and not math.isnan(quarterly[-1]) and units_ok
     yearly = hold(index, annual_eps(facts["annual"]), ANNUAL_EXPIRES_DAYS) if shares_usable(facts) else np.full(len(index), np.nan)
+    if current and ttm[-1][2] and trailing_eps(facts):  # a filled-in quarter has to land near Yahoo's own total
+        current = AGREEMENT[0] <= quarterly[-1] * rate / trailing_eps(facts) <= AGREEMENT[1]
     # Some HK stocks have only a few recent quarters, so the longer history wins.
-    if current and (~np.isnan(quarterly)).sum() >= (~np.isnan(yearly)).sum():
+    if current and (~np.isnan(quarterly)).sum() >= min((~np.isnan(yearly)).sum(), ENOUGH_QUARTERLY_DAYS):
         return quarterly, "quarterly", ratio
     if not np.isnan(yearly).all():
         return yearly, "annual", ratio
@@ -404,20 +469,23 @@ def build_stock(row: dict, closes: pd.Series, facts: dict, fx: dict[str, pd.Seri
     shown = closes.index >= closes.index[-1] - pd.DateOffset(years=YEARS_SHOWN)
     closes_shown, sma_shown = closes[shown], sma[shown]
     index = closes_shown.index
+    rates = None
     if facts["currency"] == listing:
         rate = pd.Series(1.0, index=index)
     else:
         rates = fx[facts["currency"] + listing]
         rate = rates.reindex(rates.index.union(index)).ffill().reindex(index)
-    eps, source, ratio = eps_series(index, facts, row["market"])
-    ttm = quarterly_ttm(facts["announced"])
+    earnings, converted = per_listed_share(facts, rates)
+    eps_rate = np.ones(len(index)) if converted else rate.to_numpy()
+    eps, source, ratio = eps_series(index, earnings, row["market"], float(eps_rate[-1]))
+    ttm = quarterly_ttm(earnings["announced"])
     return {
         "ticker": row["ticker"], "name": row["name"], "market": row["market"], "currency": listing,
         "industry": facts["industry"], "reportsIn": facts["currency"], "updated": str(index[-1].date()),
         "factsDate": facts["fetched"], "epsSource": source, "epsEstimated": source == "quarterly" and ttm[-1][2], "epsRatio": None if ratio is None else round(ratio, 3),
         "yahooPe": facts["yahoo_pe"], "smaDays": SMA_DAYS,
         "dates": [str(day.date()) for day in index], "close": rounded(closes_shown),
-        "sma": rounded(sma_shown), "eps": rounded(eps * rate.to_numpy()),
+        "sma": rounded(sma_shown), "eps": rounded(eps * eps_rate),
         "dcf": dcf_inputs(facts, float(rate.iloc[-1])), "details": details(facts, float(rate.iloc[-1])),
     }
 

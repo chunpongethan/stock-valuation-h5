@@ -1,6 +1,6 @@
 # Stock valuation bands
 
-A phone-first site showing 113 Hong Kong and US stocks against three yardsticks on one chart: the 200-day SMA, the stock's own PE band, and a DCF value.
+A phone-first site showing 242 Hong Kong and US stocks against three yardsticks on one chart: the 200-day SMA, the stock's own PE band, and a DCF value.
 
 - **Filters:** market value (US stocks at HK$7.8 to the dollar), PE, distance from the 200-day SMA, and DCF value against the price.
 - **Stock details:** market value is Yahoo's share count, all classes, times the latest close. Dividends and yearly results are refetched weekly.

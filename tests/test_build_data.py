@@ -230,3 +230,35 @@ def test_details_are_converted_and_survive_missing_figures():
     out = b.details(facts(annual=[year("2024-12-31"), year("2025-12-31", net=None)], shares=None, dividend=2.0), 1.1)
     assert out == {"shares": 10.0, "dividend": 2.0, "year": {"end": "2025-12-31", "revenue": pytest.approx(1100), "profit": None}}
     assert b.details(facts(), 1.0)["year"] is None
+
+
+def test_quarters_before_a_split_are_divided_only_until_yahoo_does_it():
+    old, new = [("2026-01-28", 1.0), ("2026-04-29", 1.1), ("2026-07-29", 1.2)], [("2026-10-28", 0.7)]
+    f = facts(old + new, fetched="2026-12-28", splits=[["2026-09-03", 2.0]])
+    assert [eps for _, eps in b.split_adjusted(f)] == pytest.approx([0.5, 0.55, 0.6, 0.7])
+    done = [(d, e / 2) for d, e in old] + new
+    assert b.split_adjusted({**f, "announced": done}) == done
+    assert b.split_adjusted({**f, "splits": [["2020-09-03", 2.0]]}) == old + new
+    four = [("2025-10-28", 0.9)] + old  # no results since the split, so Yahoo's own total decides
+    assert b.split_adjusted({**f, "announced": four, "yahoo_eps": 2.1})[-1][1] == pytest.approx(0.6)
+    assert b.split_adjusted({**f, "announced": four, "yahoo_eps": 4.2}) == four
+
+
+def test_foreign_eps_is_per_us_share_and_converted_once():
+    index = pd.bdate_range("2023-01-02", periods=600)
+    closes, fx = pd.Series(np.arange(600.0) + 100, index=index), {"TWDUSD": pd.Series([0.03], index=index[:1])}
+    reports = [year(f"{y}-12-31", net=1000.0, shares=50.0) for y in (2022, 2023, 2024)]  # 20 TWD a share, five to a US share
+    quarterly = facts([(d, 0.75) for d, _ in quarters("2022-01-10", 14)], reports, currency="TWD", ticker="TSM")
+    out = b.build_stock({**ROW, "ticker": "TSM"}, closes, quarterly, fx)
+    assert out["epsSource"] == "quarterly" and out["eps"][-1] == pytest.approx(3.0) and out["epsRatio"] == pytest.approx(1.0)
+    annual = b.build_stock({**ROW, "ticker": "TSM"}, closes, {**quarterly, "announced": []}, fx)
+    assert annual["epsSource"] == "annual" and annual["eps"][-1] == pytest.approx(3.0)
+
+
+def test_an_estimated_quarter_must_land_near_yahoos_total():
+    announced = quarters("2023-01-10", 8, eps=1.0)
+    del announced[6]
+    index = pd.bdate_range("2023-01-02", str((pd.Timestamp(announced[-1][0]) + pd.Timedelta(days=20)).date()))
+    total = b.quarterly_ttm(announced)[-1][1]
+    assert b.eps_series(index, facts(announced, yahoo_eps=total), "US")[1] == "quarterly"
+    assert b.eps_series(index, facts(announced, yahoo_eps=total / 2), "US")[1] == "none"
