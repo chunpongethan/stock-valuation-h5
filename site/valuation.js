@@ -44,7 +44,7 @@ export function peBand(stock, years) {
   };
 }
 
-// The top of the PE panel's scale: brief spikes from near-zero earnings may run off it, today's PE never does.
+// The top of the PE line's scale: brief spikes from near-zero earnings may run off it, today's PE never does.
 export function peCeiling(band) {
   return band.ok ? Math.max(band.multiples.at(-1) * 2, (band.now ?? 0) * 1.1) : Infinity;
 }

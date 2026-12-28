@@ -56,7 +56,7 @@ test("the band breaks where EPS is negative or missing", () => {
   near(band.multiples[2], 20);
 });
 
-test("the PE panel cuts brief spikes but never today's PE", () => {
+test("the PE scale cuts brief spikes but never today's PE", () => {
   const eps = Array(400).fill(5);
   for (let i = 100; i < 110; i++) eps[i] = 0.1; // PE 1000 for ten days
   near(peCeiling(peBand(stock(Array(400).fill(100), eps), 0)), 40);

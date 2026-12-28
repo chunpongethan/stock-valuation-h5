@@ -149,16 +149,13 @@ function usable() {
 function drawChart() {
   const { stock, layers } = view;
   const has = usable();
-  const below = ["ratio", "eps"].filter((name) => layers[name] && has[name]); // panels under the price
-  $("chart").style.setProperty("--panes", below.length);
   view.chart?.remove();
-  for (const id of ["above", "below", "rationame", "epsname"]) $(id).hidden = true; // the last chart's labels
+  for (const id of ["above", "below"]) $(id).hidden = true; // the last chart's labels
   const L = window.LightweightCharts;
   const [ink, soft, rule, smaColour, peColour, dcfColour] = ["ink", "soft", "rule", "sma", "pe", "dcf"].map(css);
-  const priceHeight = $("chart").clientHeight - below.length * 120;
   const chart = L.createChart($("chart"), {
     autoSize: true,
-    layout: { background: { color: "transparent" }, textColor: soft, fontSize: 12, fontFamily: getComputedStyle(document.body).fontFamily, attributionLogo: true, panes: { separatorColor: rule, enableResize: false } },
+    layout: { background: { color: "transparent" }, textColor: soft, fontSize: 12, fontFamily: getComputedStyle(document.body).fontFamily, attributionLogo: true },
     grid: { vertLines: { visible: false }, horzLines: { color: rule } },
     rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.06, bottom: 0.06 } },
     timeScale: { borderColor: rule, minBarSpacing: 0.02, fixLeftEdge: true, fixRightEdge: true },
@@ -175,6 +172,29 @@ function drawChart() {
     view.band.lines.forEach((line, i) => add(line, fade(peColour, looks[i][0]), looks[i][1], { lineStyle: i === 0 || i === 4 ? L.LineStyle.Dotted : L.LineStyle.Solid }));
   }
   if (layers.sma) add(stock.sma, smaColour, 2);
+  // PE and EPS share the plot, each on a scale of its own, named beside its latest value. The price goes on top.
+  view.ratio = null;
+  for (const name of ["ratio", "eps"]) {
+    if (!layers[name] || !has[name]) continue;
+    const ceiling = name === "ratio" ? peCeiling(view.band) : Infinity;
+    for (const data of runs(stock.dates, name === "eps" ? stock.eps : peSeries(stock.close, stock.eps))) {
+      const today = data.at(-1).time === stock.dates.at(-1);
+      const series = chart.addSeries(L.LineSeries, {
+        color: css(name), lineWidth: name === "eps" ? 2 : 1, priceLineVisible: false, crosshairMarkerRadius: 4, priceScaleId: name,
+        lastValueVisible: today, title: today ? { ratio: "PE", eps: "EPS" }[name] : "",
+        lineType: name === "eps" ? L.LineType.WithSteps : L.LineType.Simple,
+        autoscaleInfoProvider: (original) => {
+          const info = original();
+          if (!info?.priceRange) return info;
+          const { minValue, maxValue } = info.priceRange;
+          return minValue >= ceiling ? null : { ...info, priceRange: { minValue, maxValue: Math.min(maxValue, ceiling) } };
+        },
+      });
+      series.setData(data);
+      series.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.06 } });
+      if (name === "ratio") view.ratio = series;
+    }
+  }
   view.price = chart.addSeries(L.LineSeries, {
     color: ink, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerRadius: 4,
     // Keep nearby DCF lines on the scale, but never let a far one squash the price.
@@ -193,33 +213,6 @@ function drawChart() {
     },
   });
   view.price.setData(stock.dates.map((time, i) => ({ time, value: stock.close[i] })));
-  view.panes = below;
-  view.ratio = null;
-  below.forEach((name, i) => {
-    const values = name === "eps" ? stock.eps : peSeries(stock.close, stock.eps);
-    const ceiling = name === "ratio" ? peCeiling(view.band) : Infinity;
-    const parts = runs(stock.dates, values);
-    parts.forEach((data) => {
-      const today = data.at(-1).time === stock.dates.at(-1);
-      const series = chart.addSeries(L.LineSeries, {
-        color: name === "eps" ? css("eps") : peColour, lineWidth: 2, priceLineVisible: false, lastValueVisible: today, crosshairMarkerRadius: 4,
-        lineType: name === "eps" ? L.LineType.WithSteps : L.LineType.Simple,
-        autoscaleInfoProvider: (original) => {
-          const info = original();
-          if (!info?.priceRange) return info;
-          const { minValue, maxValue } = info.priceRange;
-          return minValue >= ceiling ? null : { ...info, priceRange: { minValue, maxValue: Math.min(maxValue, ceiling) } };
-        },
-      }, i + 1);
-      series.setData(data);
-      series.priceScale().applyOptions({ scaleMargins: { top: 0.26, bottom: 0.08 } });
-      if (data !== parts.at(-1)) return;
-      if (name === "ratio") view.ratio = series;
-      const guide = name === "eps" ? (stock.eps.some((v) => v !== null && v < 0) ? 0 : null) : view.band.ok ? view.band.multiples[2] : null;
-      if (guide !== null) series.createPriceLine({ price: guide, color: soft, lineWidth: 1, lineStyle: L.LineStyle.Dashed, axisLabelVisible: false });
-    });
-  });
-  chart.panes().forEach((pane, i) => pane.setStretchFactor(i ? 120 : priceHeight));
   view.dcfColour = dcfColour;
   view.dcfLines = [];
   drawDcfLines();
@@ -258,10 +251,9 @@ function drawDcfLines() {
 // A DCF line off the scale is named at the edge it lies beyond.
 function drawEdges() {
   const levels = view.layers.dcf && view.stock && dcfLevels();
-  const panes = view.chart.panes().map((pane) => pane.getHeight());
-  const height = panes[0];
+  const height = view.chart.panes()[0].getHeight();
   $("below").style.top = `${height}px`;
-  drawPaneNames(panes);
+  drawScaleNote();
   const beyond = { above: [], below: [] };
   if (levels) for (const [name, value] of Object.entries(levels)) {
     const y = value === null ? null : view.price.priceToCoordinate(value);
@@ -276,24 +268,15 @@ function drawEdges() {
   }
 }
 
-// Each panel under the price is named in its top corner.
-function drawPaneNames(heights) {
-  const { stock, band, panes } = view;
-  for (const name of ["ratio", "eps"]) {
-    const i = panes.indexOf(name);
-    const node = $(`${name}name`);
-    node.hidden = i < 0;
-    if (i < 0) continue;
-    node.style.top = `${heights.slice(0, i + 1).reduce((sum, h) => sum + h + 1, 0) + 5}px`; // 1px separators
-    if (name === "eps") {
-      node.replaceChildren(make("b", { textContent: T.eps }), T.epsPane(stock.epsSource === "annual" ? T.epsAnnual : T.epsQuarterly, SYMBOL[stock.currency]));
-      continue;
-    }
-    const seen = view.chart.timeScale().getVisibleLogicalRange();
-    const top = seen && peSeries(stock.close, stock.eps).slice(Math.max(0, Math.floor(seen.from)), Math.ceil(seen.to) + 1).reduce((max, v) => Math.max(max, v ?? 0), 0);
-    const cut = top && view.ratio.priceToCoordinate(top) < 0;
-    node.replaceChildren(make("b", { textContent: T.pe }), T.pePane(band.ok && band.multiples[2].toFixed(1), cut));
-  }
+// Says that PE and EPS aren't read off the price axis.
+function drawScaleNote() {
+  const { stock, layers, band, chart, ratio } = view;
+  const has = usable();
+  const seen = chart.timeScale().getVisibleLogicalRange();
+  const top = ratio && seen ? peSeries(stock.close, stock.eps).slice(Math.max(0, Math.floor(seen.from)), Math.ceil(seen.to) + 1).reduce((max, v) => Math.max(max, v ?? 0), 0) : 0;
+  const drawn = { pe: layers.ratio && has.ratio, eps: layers.eps && has.eps, annual: stock.epsSource === "annual", cut: top > peCeiling(band) && ratio.priceToCoordinate(top) < 0 };
+  $("scales").hidden = !drawn.pe && !drawn.eps;
+  $("scales").textContent = $("scales").hidden ? "" : T.scales(drawn);
 }
 
 function applyRange() {
@@ -313,7 +296,7 @@ function drawReadout(at) {
   if (layers.sma) items.push(item(T.sma, money(stock.sma[i], stock.currency), "sma"));
   const has = usable(), eps = stock.eps[i];
   if (layers.pe || (layers.ratio && has.ratio)) {
-    items.push(item(T.pe, eps === null ? T.na : eps <= 0 ? T.loss : (stock.close[i] / eps).toFixed(1), "pe"));
+    items.push(item(T.pe, eps === null ? T.na : eps <= 0 ? T.loss : (stock.close[i] / eps).toFixed(1), layers.ratio ? "ratio" : "pe"));
     if (layers.pe && band.ok && eps > 0) items.push(item(T.medianPrice, money(band.lines[2][i], stock.currency), "pe"));
   }
   if (layers.eps && has.eps) items.push(item(T.eps, money(eps, stock.currency), "eps"));
@@ -495,7 +478,7 @@ $("sliders").addEventListener("reset", (event) => {
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!$("stock").hidden) drawChart(); });
 
-// Panel heights settle after the chart resizes, so place the labels again then.
+// The plot settles after the chart resizes, so place the labels again then.
 new ResizeObserver(() => { if (view.chart && !$("stock").hidden) requestAnimationFrame(drawEdges); }).observe($("chart"));
 
 let turn = 0;
