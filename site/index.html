@@ -20,9 +20,20 @@
   <div class="tools">
     <input id="search" type="search" placeholder="Name or ticker" data-hint="search" aria-label="Search by name or ticker" data-label="searchLabel" autocomplete="off">
     <div class="segments" id="market" role="group" aria-label="Market" data-label="market">
-      <button type="button" data-v="" data-t="all">All</button><button type="button" data-v="HK" data-t="hk">HK</button><button type="button" data-v="US" data-t="us">US</button>
+      <button type="button" data-v="" data-t="all">All</button><button type="button" data-v="HK" data-t="hk">HK</button><button type="button" data-v="US" data-t="us">US</button><button type="button" data-v="watch" data-t="watch">Watchlist</button>
     </div>
   </div>
+  <details id="filters">
+    <summary><span data-t="filters">Filters</span><b id="fcount"></b></summary>
+    <form id="limits" autocomplete="off">
+      <div class="limit" role="group" data-label="limitCap"><span data-t="limitCap"></span><input type="number" step="any" data-f="cap" data-end="0"><input type="number" step="any" data-f="cap" data-end="1"></div>
+      <div class="limit" role="group" data-label="limitPe"><span data-t="limitPe"></span><input type="number" step="any" data-f="pe" data-end="0"><input type="number" step="any" data-f="pe" data-end="1"></div>
+      <div class="limit" role="group" data-label="limitSma"><span data-t="limitSma"></span><input type="number" step="any" data-f="sma" data-end="0"><input type="number" step="any" data-f="sma" data-end="1"></div>
+      <div class="limit" role="group" data-label="limitGap"><span data-t="limitGap"></span><input type="number" step="any" data-f="gap" data-end="0"><input type="number" step="any" data-f="gap" data-end="1"></div>
+      <p class="soft" data-t="limitNote"></p>
+    </form>
+  </details>
+  <div id="found" hidden><span id="foundtext" role="status"></span><button type="button" id="clear" data-t="clear"></button></div>
   <div class="listhead" role="group" aria-label="Sort by" data-label="sortBy">
     <button type="button" data-sort="n" data-t="colStock">Stock</button>
     <button type="button" data-sort="sma" data-t="colSma">vs 200 SMA</button>
@@ -30,14 +41,14 @@
     <button type="button" data-sort="gap" data-t="colDcf">vs DCF</button>
   </div>
   <ul id="rows"></ul>
-  <p id="none" class="soft" data-t="none" hidden>No stock matches that search.</p>
+  <p id="none" class="soft" role="status" hidden></p>
   <section class="notes"><p id="notes"></p></section>
 </main>
 
 <main id="stock" hidden>
   <nav><a href="#/" id="back" data-t="back">All stocks</a></nav>
   <header class="top">
-    <div><h1 id="name"></h1><p id="sub" class="soft"></p></div>
+    <div><h1 id="name"></h1><p id="sub" class="soft"></p><button type="button" id="watch"></button></div>
     <div class="quote"><strong id="price"></strong><span id="date" class="soft"></span></div>
   </header>
   <section class="panel" id="chartpanel">
@@ -55,6 +66,7 @@
       <button type="button" data-v="1" data-t="y1">1Y</button><button type="button" data-v="3" data-t="y3">3Y</button><button type="button" data-v="5" data-t="y5">5Y</button><button type="button" data-v="10" data-t="y10">10Y</button><button type="button" data-v="0" data-t="max">Max</button>
     </div>
   </section>
+  <section class="panel" id="carddetail"><h2 data-t="details">Stock details</h2><dl id="facts"></dl><p id="factnote" class="soft"></p></section>
   <div class="cards">
     <section class="panel" id="cardsma"><h2><i class="key sma"></i><span data-t="sma">200-day SMA</span></h2><div class="body"></div></section>
     <section class="panel" id="cardpe"><h2><i class="key pe"></i><span data-t="band">PE band</span></h2>

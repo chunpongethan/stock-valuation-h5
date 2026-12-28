@@ -97,6 +97,21 @@ export function trend(stock) {
   return { ok: true, average, gap: price / average - 1, rising: before === null ? null : average > before };
 }
 
+export const HKD_PER_USD = 7.8; // the peg holds it between 7.75 and 7.85
+
+// All share classes at this share's price.
+export function marketValue(stock) {
+  return stock.details?.shares ? stock.details.shares * stock.close.at(-1) : null;
+}
+
+// The price against its own last 12 months, on closing prices.
+export function lastYear(stock) {
+  const from = yearsBefore(stock.dates.at(-1), 1);
+  const start = stock.dates.findLastIndex((day) => day <= from);
+  const closes = stock.close.slice(Math.max(start, 0));
+  return { high: Math.max(...closes), low: Math.min(...closes), change: start < 0 ? null : stock.close.at(-1) / stock.close[start] - 1 };
+}
+
 // One row for the list page.
 export function summary(stock, years = 10) {
   const price = stock.close.at(-1);
@@ -112,6 +127,7 @@ export function summary(stock, years = 10) {
     pe: round(band.now, 2), rank: band.ok ? round(band.rank) : null, loss: stock.eps.at(-1) !== null && stock.eps.at(-1) <= 0,
     dcf: base === null ? null : round(base, 3), gap: base === null ? null : round(base / price - 1),
     why: stock.dcf.ok ? null : stock.dcf.why,
+    cap: marketValue(stock) === null ? null : Number((marketValue(stock) * (stock.currency === "USD" ? HKD_PER_USD : 1)).toPrecision(5)), // in HKD, so both markets compare
     spark: year.filter((_, i) => (year.length - 1 - i) % step === 0),
   };
 }

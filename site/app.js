@@ -1,5 +1,7 @@
-import { dcf, defaults, peBand, peCeiling, peSeries, scenarios, trend, yearsBefore, BAND_LEVELS } from "./valuation.js";
+import { active, empty, passes } from "./filter.js";
+import { dcf, defaults, HKD_PER_USD, lastYear, marketValue, peBand, peCeiling, peSeries, scenarios, trend, yearsBefore, BAND_LEVELS } from "./valuation.js";
 import { TEXT } from "./text.js";
+import { watchlist } from "./watchlist.js";
 
 const $ = (id) => document.getElementById(id);
 const make = (tag, props = {}, ...children) => {
@@ -36,6 +38,7 @@ function drawWords() {
   for (const node of document.querySelectorAll("[data-t]")) node.textContent = T[node.dataset.t];
   for (const node of document.querySelectorAll("[data-label]")) node.setAttribute("aria-label", T[node.dataset.label]);
   $("search").placeholder = T.search;
+  fillLimits();
   $("notes").replaceChildren(...T.notes.flatMap(([term, rest]) => [make("b", { textContent: term }), rest]));
   $("lang").textContent = T.other;
   $("lang").lang = lang === "en" ? "zh-Hant-HK" : "en";
@@ -53,7 +56,35 @@ function press(group, value) {
 
 // ---------- list ----------
 
-const list = { data: null, market: "", sort: "sma", down: true, scroll: 0 };
+const watched = watchlist(() => localStorage);
+
+function star(ticker, name) {
+  const button = make("button", { type: "button", className: "star" });
+  const draw = (on) => {
+    button.textContent = on ? "★" : "☆";
+    button.setAttribute("aria-pressed", String(on));
+  };
+  button.setAttribute("aria-label", T.watchLabel(name));
+  draw(watched.has(ticker));
+  // The row stays put when its star is cleared, so a slip can be undone.
+  button.addEventListener("click", () => draw(watched.toggle(ticker)));
+  return button;
+}
+
+// What one typed unit is worth: a market value in billions (億 in Chinese), a PE as it is, the rest in percent.
+const unit = (name) => (name === "cap" ? T.capUnit : name === "pe" ? 1 : 0.01);
+
+function fillLimits() {
+  for (const input of document.querySelectorAll("#limits input")) {
+    const { f, end } = input.dataset;
+    const value = list.filter[f][end];
+    input.value = value === null ? "" : String(Number((value / unit(f)).toPrecision(8)));
+    input.placeholder = end === "0" ? T.from : T.to;
+    input.setAttribute("aria-label", `${T[{ cap: "limitCap", pe: "limitPe", sma: "limitSma", gap: "limitGap" }[f]]}: ${input.placeholder}`);
+  }
+}
+
+const list = { data: null, filter: empty(), market: "", sort: "sma", down: true, scroll: 0 };
 
 function spark(points) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -78,14 +109,18 @@ function row(stock) {
     rank.append(make("span", { className: "rank" }, dot));
   } else if (stock.loss) rank.textContent = T.loss;
   const name = make("div", {}, make("b", { textContent: nameOf(stock.t, stock.n) }), make("small", { textContent: `${stock.t}  ${money(stock.p, stock.c)}` }));
-  return make("li", {}, make("a", { className: "row", href: `#/${stock.t}` }, name, spark(stock.spark), cell(stock.sma), rank, stock.dcf !== null && stock.dcf <= 0 ? make("span", { textContent: T.below0, className: "na" }) : cell(stock.gap)));
+  // Market value and PE have no column, so they show while they are being filtered.
+  const limited = active(list.filter);
+  if (limited.includes("cap")) name.append(make("small", { textContent: T.cap(stock.cap / (stock.c === "USD" ? HKD_PER_USD : 1), stock.c) }));
+  if (limited.includes("pe")) name.append(make("small", { textContent: `PE ${stock.pe.toFixed(1)}` }));
+  return make("li", {}, star(stock.t, nameOf(stock.t, stock.n)), make("a", { className: "row", href: `#/${stock.t}` }, name, spark(stock.spark), cell(stock.sma), rank, stock.dcf !== null && stock.dcf <= 0 ? make("span", { textContent: T.below0, className: "na" }) : cell(stock.gap)));
 }
 
 function drawList() {
   const words = $("search").value.trim().toLowerCase();
   const key = list.sort;
   const byName = (a, b) => nameOf(a.t, a.n).localeCompare(nameOf(b.t, b.n), T.code);
-  const shown = list.data.stocks.filter((s) => (!list.market || s.m === list.market) && (!words || s.n.toLowerCase().includes(words) || TEXT.zh.names[s.t]?.toLowerCase().includes(words) || s.t.toLowerCase().includes(words)));
+  const shown = list.data.stocks.filter((s) => (!list.market || (list.market === "watch" ? watched.has(s.t) : s.m === list.market)) && (!words || s.n.toLowerCase().includes(words) || TEXT.zh.names[s.t]?.toLowerCase().includes(words) || s.t.toLowerCase().includes(words)) && passes(s, list.filter));
   shown.sort((a, b) => {
     if (key === "n") return (list.down ? -1 : 1) * byName(a, b);
     if (a[key] === null || b[key] === null) return (a[key] === null) - (b[key] === null) || byName(a, b);
@@ -93,6 +128,11 @@ function drawList() {
   });
   $("rows").replaceChildren(...shown.map(row));
   $("none").hidden = shown.length > 0;
+  $("none").textContent = shown.length ? "" : list.market === "watch" && !list.data.stocks.some((s) => watched.has(s.t)) ? T.watchEmpty : T.none;
+  const limits = active(list.filter).length;
+  $("fcount").textContent = limits || "";
+  $("found").hidden = !limits;
+  $("foundtext").textContent = limits ? T.found(shown.length) : "";
   press("market", list.market);
   for (const button of document.querySelectorAll("[data-sort]")) {
     button.setAttribute("aria-pressed", String(button.dataset.sort === key));
@@ -313,6 +353,29 @@ function table(head, rows, total) {
   return make("table", {}, make("thead", {}, make("tr", {}, ...head.map((h) => make("th", { textContent: h, scope: "col" })))), body);
 }
 
+function drawDetails() {
+  const { stock, band } = view, c = stock.currency, price = stock.close.at(-1), eps = stock.eps.at(-1);
+  const { dividend = null, year = null } = stock.details ?? {};
+  const cap = marketValue(stock), line = trend(stock), past = lastYear(stock), base = stock.dcf.ok ? dcf(stock.dcf, defaults(stock))?.perShare ?? null : null;
+  const known = (value, show) => (value === null || value === undefined ? T.na : show(value));
+  const rows = [
+    [T.fact.cap, known(cap, (v) => T.cap(v, c))],
+    [T.fact.dividend, known(dividend, (v) => (v === 0 ? T.noDividend : percent(v / price, 2)))],
+    [T.pe, eps !== null && eps <= 0 ? T.loss : known(band.now, (v) => v.toFixed(1))],
+    [T.eps, money(eps, c)],
+    [T.fact.sma, line.ok ? signed(line.gap, 1) : T.na],
+    [T.fact.gap, known(base, (v) => (v > 0 ? signed(v / price - 1, 1) : T.belowZero))],
+    [T.fact.high, money(past.high, c)],
+    [T.fact.low, money(past.low, c)],
+    [T.fact.change, known(past.change, (v) => signed(v, 1))],
+    [T.fact.revenue, known(year?.revenue, (v) => T.cap(v, c))],
+    [T.fact.profit, known(year?.profit, (v) => T.cap(v, c))],
+    [T.fact.margin, year?.revenue > 0 ? known(year.profit, (v) => percent(v / year.revenue, 1)) : T.na],
+  ];
+  $("facts").replaceChildren(...rows.map(([label, value]) => make("div", {}, make("dt", { textContent: label }), make("dd", { textContent: value }))));
+  $("factnote").textContent = T.factNote(year && day(year.end), stock.reportsIn !== c);
+}
+
 function drawSmaCard() {
   const { stock } = view;
   const line = trend(stock);
@@ -389,6 +452,13 @@ function drawHeading() {
   $("sub").textContent = [stock.ticker, T.industries[stock.industry] ?? stock.industry].filter(Boolean).join(", ");
   $("price").textContent = money(stock.close.at(-1), stock.currency);
   $("date").textContent = T.close(day(stock.updated));
+  drawWatch();
+}
+
+function drawWatch() {
+  const on = watched.has(view.stock.ticker);
+  $("watch").setAttribute("aria-pressed", String(on));
+  $("watch").textContent = on ? T.watchIn : T.watchAdd;
 }
 
 async function showStock(ticker) {
@@ -399,6 +469,7 @@ async function showStock(ticker) {
   drawHeading();
   $("stock").hidden = false;
   drawLayers();
+  drawDetails();
   drawSmaCard();
   drawPeCard();
   drawDcfCard();
@@ -416,7 +487,30 @@ function drawLayers() {
 
 // ---------- controls ----------
 
+$("watch").addEventListener("click", () => {
+  watched.toggle(view.stock.ticker);
+  drawWatch();
+});
+// The list was changed in another tab.
+addEventListener("storage", () => {
+  watched.read();
+  if (!$("list").hidden) drawList();
+  if (!$("stock").hidden) drawWatch();
+});
+
 $("search").addEventListener("input", drawList);
+$("limits").addEventListener("input", (event) => {
+  const { f, end } = event.target.dataset;
+  const typed = event.target.valueAsNumber;
+  list.filter[f][end] = Number.isFinite(typed) ? typed * unit(f) : null;
+  drawList();
+});
+$("limits").addEventListener("submit", (event) => event.preventDefault());
+$("clear").addEventListener("click", () => {
+  list.filter = empty();
+  fillLimits();
+  drawList();
+});
 $("market").addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (button) { list.market = button.dataset.v; drawList(); }
@@ -445,6 +539,7 @@ $("lang").addEventListener("click", () => {
   drawWords();
   if ($("stock").hidden) return route();
   drawHeading();
+  drawDetails();
   drawSmaCard();
   drawPeCard();
   drawDcfCard();

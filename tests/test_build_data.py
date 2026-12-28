@@ -166,9 +166,9 @@ def test_announcement_dates_are_local_and_duplicates_dropped():
 
 def test_facts_go_stale_weekly_or_after_results():
     today = pd.Timestamp("2026-01-05")
-    assert not b.facts_stale({"fetched": "2026-01-02", "next_results": "2026-01-20"}, today)
-    assert b.facts_stale({"fetched": "2026-01-02", "next_results": "2026-01-04"}, today)
-    assert b.facts_stale({"fetched": "2025-12-20", "next_results": None}, today)
+    assert not b.facts_stale({"fetched": "2026-01-02", "next_results": "2026-01-20", "dividend": None}, today)
+    assert b.facts_stale({"fetched": "2026-01-02", "next_results": "2026-01-04", "dividend": None}, today)
+    assert b.facts_stale({"fetched": "2025-12-20", "next_results": None, "dividend": None}, today)
 
 
 def test_a_built_stock_is_valid_json_with_the_right_average_and_fx():
@@ -214,3 +214,19 @@ def test_saved_prices_are_used_when_yahoo_sends_none(tmp_path, monkeypatch):
     assert got.tolist() == [1.5, 2.5] and got.index[0] == prices.index[0] and "kept" in note
     with pytest.raises(ValueError):
         b.load_closes("Y", "US")
+
+
+def test_facts_saved_before_dividends_are_fetched_again():
+    assert b.facts_stale({"fetched": "2026-01-02", "next_results": None}, pd.Timestamp("2026-01-03"))
+
+
+def test_a_stock_without_a_dividend_shows_zero_and_an_unknown_one_nothing():
+    assert b.dividend({"dividendRate": 5.3, "dividendYield": 1.48}) == 5.3
+    assert b.dividend({"dividendRate": None, "dividendYield": 0.0}) == 0.0
+    assert b.dividend({}) is None
+
+
+def test_details_are_converted_and_survive_missing_figures():
+    out = b.details(facts(annual=[year("2024-12-31"), year("2025-12-31", net=None)], shares=None, dividend=2.0), 1.1)
+    assert out == {"shares": 10.0, "dividend": 2.0, "year": {"end": "2025-12-31", "revenue": pytest.approx(1100), "profit": None}}
+    assert b.details(facts(), 1.0)["year"] is None

@@ -127,6 +127,12 @@ def parse_announcements(frame: pd.DataFrame | None, timezone: str) -> tuple[list
     return rows, str(min(ahead).date()) if ahead else None
 
 
+def dividend(info: dict) -> float | None:
+    """The yearly dividend a share, in the listing currency. Yahoo leaves the rate out for a stock that pays none."""
+    rate = number(info.get("dividendRate"))
+    return 0.0 if rate is None and number(info.get("dividendYield")) == 0 else rate
+
+
 def fetch_facts(ticker: str, market: str) -> dict:
     stock = yf.Ticker(ticker)
     info = retry(lambda: stock.info)
@@ -145,11 +151,14 @@ def fetch_facts(ticker: str, market: str) -> dict:
         "shares": number(info.get("impliedSharesOutstanding")) or number(info.get("sharesOutstanding")),
         "price": number(info.get("currentPrice")) or number(info.get("regularMarketPrice")),
         "market_cap": number(info.get("marketCap")), "yahoo_pe": number(info.get("trailingPE")),
+        "dividend": dividend(info),
         "announced": announced, "annual": annual,
     }
 
 
 def facts_stale(facts: dict, today: pd.Timestamp) -> bool:
+    if "dividend" not in facts:  # saved before dividends were
+        return True
     fetched = pd.Timestamp(facts["fetched"])
     if (today - fetched).days >= FACTS_MAX_AGE_DAYS:
         return True
@@ -366,6 +375,17 @@ def dcf_inputs(facts: dict, rate: float) -> dict:
 
 # ---------- output ----------
 
+def details(facts: dict, rate: float) -> dict:
+    """Company figures for the details card, in the listing currency. The site works out market value from the shares."""
+    shares = facts["shares"] or (facts["market_cap"] / facts["price"] if facts["market_cap"] and facts["price"] else None)
+    latest = facts["annual"][-1] if facts["annual"] else None
+    convert = lambda value: None if value is None else value * rate
+    return {
+        "shares": shares, "dividend": facts.get("dividend"),
+        "year": latest and {"end": latest["period_end"], "revenue": convert(latest["revenue"]), "profit": convert(latest["net_income"])},
+    }
+
+
 def rounded(values, digits: int = 5) -> list:
     return [None if v is None or not math.isfinite(v) else float(f"{v:.{digits}g}") for v in values]
 
@@ -398,7 +418,7 @@ def build_stock(row: dict, closes: pd.Series, facts: dict, fx: dict[str, pd.Seri
         "yahooPe": facts["yahoo_pe"], "smaDays": SMA_DAYS,
         "dates": [str(day.date()) for day in index], "close": rounded(closes_shown),
         "sma": rounded(sma_shown), "eps": rounded(eps * rate.to_numpy()),
-        "dcf": dcf_inputs(facts, float(rate.iloc[-1])),
+        "dcf": dcf_inputs(facts, float(rate.iloc[-1])), "details": details(facts, float(rate.iloc[-1])),
     }
 
 
