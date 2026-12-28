@@ -110,7 +110,7 @@ async function showList() {
 
 // ---------- one stock ----------
 
-const view = { stock: null, layers: { sma: true, pe: true, dcf: true, ratio: true, eps: true }, range: 5, window: 10, assume: null, chart: null };
+const view = { stock: null, layers: { sma: true, pe: false, dcf: true, ratio: true, eps: true }, range: 5, window: 10, assume: null, chart: null };
 const css = (name) => {
   const probe = make("i");
   probe.style.color = `var(--${name})`;
